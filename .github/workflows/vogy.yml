@@ -1,0 +1,56 @@
+name: MyVogy Pages
+on:
+  schedule:
+    # Each new 6-hour export is picked up once. Half-hourly checks cover network outages.
+    - cron: '21,51 * * * *'
+  workflow_dispatch:
+    inputs:
+      packaged:
+        description: 'Опубликовать проверенную копию из репозитория без загрузки с хостинга'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: myvogy-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/vogy-build.yml
+    with:
+      packaged: ${{ inputs.packaged || false }}
+      retry: true
+  retry:
+    needs: build
+    if: needs.build.outputs.retry == 'true'
+    uses: ./.github/workflows/vogy-build.yml
+    with:
+      retry: true
+  final-attempt:
+    needs: retry
+    if: needs.retry.outputs.retry == 'true'
+    uses: ./.github/workflows/vogy-build.yml
+  deploy:
+    needs: [build, retry, final-attempt]
+    if: |
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((needs.build.result == 'success' && needs.build.outputs.publish == 'true') ||
+       (needs.retry.result == 'success' && needs.retry.outputs.publish == 'true') ||
+       (needs.final-attempt.result == 'success' && needs.final-attempt.outputs.publish == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Опубликовать Vogy
+        id: deployment
+        uses: actions/deploy-pages@v4

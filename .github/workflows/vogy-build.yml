@@ -1,0 +1,50 @@
+name: Validate Vogy data
+on:
+  workflow_call:
+    inputs:
+      packaged:
+        type: boolean
+        default: false
+      retry:
+        type: boolean
+        default: false
+    outputs:
+      publish:
+        value: ${{ jobs.validate.outputs.publish }}
+      retry:
+        value: ${{ jobs.validate.outputs.retry }}
+
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.collect.outputs.publish }}
+      retry: ${{ steps.collect.outputs.retry }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test vogy-sync/feed.test.mjs
+      - name: Проверить и собрать расписание
+        id: collect
+        env:
+          PACKAGED: ${{ inputs.packaged }}
+          VOGY_RETRY_RUNNER: ${{ inputs.retry }}
+        run: |
+          if [ "$PACKAGED" = "true" ]; then
+            node vogy-sync/pages-snapshot.mjs --packaged
+          else
+            node vogy-sync/pages-snapshot.mjs --feed
+          fi
+      - name: Подготовить сайт
+        if: github.ref == 'refs/heads/main' && steps.collect.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ steps.collect.outputs.path }}

@@ -1,0 +1,10 @@
+.env*
+node_modules/
+*.zip
+*.log
+*.pem
+*.key
+*.cjs
+vogy-private/
+vogy-sync/import-vogu*.mjs
+vogy-sync/pack-teacher-schedules.mjs
