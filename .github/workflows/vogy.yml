@@ -20,7 +20,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - name: Проверить готовность GitHub Pages
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enabled="$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)"
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          if [ "$enabled" != "true" ]; then
+            echo "::notice::Pages is not yet enabled. Only the local package will be verified."
+          fi
+      - uses: actions/checkout@v6
+        if: steps.pages.outputs.enabled != 'true' && github.event_name != 'schedule'
+        with:
+          persist-credentials: false
+      - name: Проверить сборку до подключения домена
+        if: steps.pages.outputs.enabled != 'true' && github.event_name != 'schedule'
+        run: node --test vogy-sync/feed.test.mjs
   build:
+    needs: check-pages
+    if: needs.check-pages.outputs.enabled == 'true'
     uses: ./.github/workflows/vogy-build.yml
     with:
       packaged: ${{ inputs.packaged || false }}

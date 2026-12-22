@@ -6,10 +6,27 @@ import {readFile,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {checkVersion,unpack} from './read-feed.mjs';
-import {inspect,prepare,dataFiles} from './pages-snapshot.mjs';
+import {inspect,prepare,dataFiles,period,publishInput} from './pages-snapshot.mjs';
 
 const read=async n=>JSON.parse(await readFile(new URL('../'+n,import.meta.url),'utf8'));
 const baseline=await read('schedule-version.json');
+test('The previous site can still read the complete six-hour export at its original URLs',async()=>{
+  const pair=await read('vogy-feed-v1/version.json');
+  const bin=await readFile(new URL('../vogy-feed-v1/schedule.bin',import.meta.url));
+  checkVersion(pair,baseline,Date.parse(pair.checkedAt));
+  const docs=unpack(pair,bin);
+  const dates=period(new Date(pair.checkedAt));
+  assert.equal(inspect(docs,dates,baseline).lessons,baseline.lessons);
+  const dir=await mkdtemp(join(tmpdir(),'myvogy-relay-test-'));
+  const next=await mkdtemp(join(tmpdir(),'myvogy-output-'));
+  await Promise.all(dataFiles.map((name,i)=>writeFile(join(dir,name),JSON.stringify(docs[i]))));
+  const result=await publishInput(next,baseline,baseline.app,dir,dates,pair.checkedAt,pair,bin);
+  assert.equal(result.deploy,false);
+  assert.equal(result.meta.revision,baseline.revision);
+  const out=join(next,'vogy-feed-v1');
+  assert.deepEqual(JSON.parse(await readFile(join(out,'version.json'))),pair);
+  assert.deepEqual(await readFile(join(out,'schedule.bin')),bin);
+});
 const {from,to}=baseline;
 const data=await Promise.all(dataFiles.map(read));
 const checkedAt=new Date().toISOString();

@@ -157,7 +157,7 @@ export async function localInput(dir,previous,build) {
 async function current(){
   const url='https://taper0.github.io/myvogy/'+manifest+'?check='+Date.now();
   const r=await fetch(url,{signal:AbortSignal.timeout(25000)});
-  if(r.status===404&&process.env.GITHUB_EVENT_NAME!=='schedule')return null;
+  if(r.status===404&&new URL(r.url).origin==='https://taper0.github.io')return null;
   valid(r.ok&&['https://taper0.github.io','https://myvogy.ru','https://www.myvogy.ru'].includes(new URL(r.url).origin),'Не удалось проверить Pages');
   const info=await r.json();
   valid(info.schema===1&&info.counts&&info.revision&&info.updatedAt&&info.feedCheckedAt,'Ошибка проверки действующей версии');
